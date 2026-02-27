@@ -1,0 +1,126 @@
+# Argo Rollouts Canary Deployment
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: web-app-canary
+  labels:
+    app: web-app-canary
+spec:
+  replicas: 4
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: web-app-canary
+  template:
+    metadata:
+      labels:
+        app: web-app-canary
+    spec:
+      containers:
+        - name: web-app
+          image: hashicorp/http-echo:latest
+          args:
+            - "-text=Canary Deployment - Progressive Rollout"
+          ports:
+            - containerPort: 5678
+              name: http
+              protocol: TCP
+          env:
+            - name: APP_VERSION
+              value: "canary"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+  strategy:
+    canary:
+      # Canary service receives canary traffic
+      canaryService: web-app-canary-preview
+      # Stable service receives stable traffic
+      stableService: web-app-canary-stable
+      steps:
+        - setWeight: 10 # 10% traffic to canary
+        - pause:
+            duration: 30s # Wait 30 seconds
+        - setWeight: 25 # 25% traffic to canary
+        - pause:
+            duration: 30s
+        - setWeight: 50 # 50% traffic to canary
+        - pause:
+            duration: 30s
+        - setWeight: 75 # 75% traffic to canary
+        - pause:
+            duration: 30s
+      # If all goes well, promote to 100%
+      # Manual approval can be added: pause: {}
+
+---
+# Stable Service (receives stable traffic)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app-canary-stable
+  labels:
+    app: web-app-canary
+spec:
+  type: ClusterIP
+  selector:
+    app: web-app-canary
+  ports:
+    - port: 80
+      targetPort: 5678
+      protocol: TCP
+      name: http
+
+---
+# Canary Service (receives canary traffic)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app-canary-preview
+  labels:
+    app: web-app-canary
+spec:
+  type: ClusterIP
+  selector:
+    app: web-app-canary
+  ports:
+    - port: 80
+      targetPort: 5678
+      protocol: TCP
+      name: http
+
+---
+# Main Service (LoadBalancer for external access)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app-canary-service
+  labels:
+    app: web-app-canary
+spec:
+  type: LoadBalancer
+  selector:
+    app: web-app-canary
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5678
+      nodePort: 30082

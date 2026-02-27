@@ -1,0 +1,80 @@
+# Rolling Update Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app-rolling
+  labels:
+    app: web-app-rolling
+spec:
+  replicas: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1 # Max 1 extra pod during update (25%)
+      maxUnavailable: 0 # Keep all pods available (zero downtime)
+  selector:
+    matchLabels:
+      app: web-app-rolling
+  template:
+    metadata:
+      labels:
+        app: web-app-rolling
+    spec:
+      containers:
+        - name: web-app
+          image: hashicorp/http-echo:latest
+          args:
+            - "-text=Rolling Update Deployment - Version 1.0"
+          ports:
+            - containerPort: 5678
+          env:
+            - name: APP_VERSION
+              value: "latest"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          # Graceful shutdown
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 10"]
+      terminationGracePeriodSeconds: 30
+
+---
+# Service for Rolling Update Deployment
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app-rolling-service
+  labels:
+    app: web-app-rolling
+spec:
+  type: LoadBalancer
+  selector:
+    app: web-app-rolling
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5678
+      nodePort: 30081

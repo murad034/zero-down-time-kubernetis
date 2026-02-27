@@ -1,0 +1,119 @@
+# Blue deployment (current stable version v1)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app-blue
+  labels:
+    app: web-app
+    version: blue
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web-app
+      version: blue
+  template:
+    metadata:
+      labels:
+        app: web-app
+        version: blue
+    spec:
+      containers:
+        - name: web-app
+          image: hashicorp/http-echo:latest
+          args:
+            - "-text=Version v1 - Blue Environment"
+          ports:
+            - containerPort: 5678
+          env:
+            - name: APP_VERSION
+              value: "v1 - Blue"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+
+---
+# Green deployment (new version v2)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app-green
+  labels:
+    app: web-app
+    version: green
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web-app
+      version: green
+  template:
+    metadata:
+      labels:
+        app: web-app
+        version: green
+    spec:
+      containers:
+        - name: web-app
+          image: hashicorp/http-echo:latest
+          args:
+            - "-text=Version v2 - Green Environment (NEW VERSION)"
+          ports:
+            - containerPort: 5678
+          env:
+            - name: APP_VERSION
+              value: "v2 - Green"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 5678
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+
+---
+# Service (manually switch between version=blue or version=green)
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-app-service
+  labels:
+    app: web-app
+spec:
+  type: LoadBalancer
+  selector:
+    app: web-app
+    version: blue # <-- Change to 'green' to switch to new version
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5678
+      nodePort: 30090
